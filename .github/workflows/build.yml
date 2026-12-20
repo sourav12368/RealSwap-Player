@@ -82,6 +82,9 @@ jobs:
 
       - name: Build ONNX Runtime ${{ env.ORT_VERSION }} from source
         if: matrix.ort_build && steps.ort-cache.outputs.cache-hit != 'true'
+        env:
+          # CMake 4 rejects old third-party projects (e.g. psimd) without this.
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
           git clone --depth 1 --branch "v${ORT_VERSION}" --recursive --shallow-submodules \
             https://github.com/microsoft/onnxruntime.git ort-src
