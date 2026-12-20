@@ -50,6 +50,7 @@ Grab the latest build for your platform from the **[Releases page](https://githu
 | 🪟 Windows x64 | `realswap-player-windows-x64.zip` | ONNX Runtime (CPU) |
 | 🐧 Linux x64 | `realswap-player-linux-x64.tar.gz` | ONNX Runtime (CPU) |
 | 🍎 macOS Apple Silicon | `realswap-player-macos-arm64.tar.gz` | ONNX Runtime (CPU + CoreML) |
+| 🍏 macOS Intel | `realswap-player-macos-x64.tar.gz` | ONNX Runtime (CPU + CoreML, built from source) |
 
 Every package contains the player, a matching ONNX Runtime in `runtime/<platform>/`, and an empty `models/` folder.
 
@@ -99,7 +100,7 @@ The release packages bundle the **CPU** build of ONNX Runtime so they run everyw
 
 - **NVIDIA (Windows / Linux)** — the `gpu_cuda12` ONNX Runtime package from [microsoft/onnxruntime releases](https://github.com/microsoft/onnxruntime/releases), plus CUDA 12 and cuDNN 9 DLLs/libs in the same folder.
 - **Any GPU on Windows** — the DirectML build of ONNX Runtime.
-- **Apple Silicon** — CoreML is already included in the macOS package.
+- **Mac** — CoreML is already included in both macOS packages.
 
 At start-up the player tries the GPU execution providers available on your platform and falls back to CPU if none can be loaded.
 

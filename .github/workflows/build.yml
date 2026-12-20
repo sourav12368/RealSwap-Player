@@ -44,6 +44,12 @@ jobs:
             ort_asset: onnxruntime-osx-arm64
             ort_ext: tgz
             exe: realswap-player
+          - name: macOS Intel
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+            platform: macos-x64
+            ort_build: true # no prebuilt Intel ORT >= 1.24 exists; compile it
+            exe: realswap-player
 
     defaults:
       run:
@@ -66,7 +72,33 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked --target ${{ matrix.target }}
 
+      - name: Cache ONNX Runtime source build
+        if: matrix.ort_build
+        id: ort-cache
+        uses: actions/cache@v4
+        with:
+          path: ort-built
+          key: ort-src-${{ env.ORT_VERSION }}-${{ matrix.platform }}-v1
+
+      - name: Build ONNX Runtime ${{ env.ORT_VERSION }} from source
+        if: matrix.ort_build && steps.ort-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch "v${ORT_VERSION}" --recursive --shallow-submodules \
+            https://github.com/microsoft/onnxruntime.git ort-src
+          cd ort-src
+          ./build.sh --config Release --build_shared_lib --parallel --skip_tests \
+            --compile_no_warning_as_error --use_coreml --osx_arch x86_64 \
+            --cmake_extra_defines CMAKE_OSX_DEPLOYMENT_TARGET=13.3
+          mkdir -p ../ort-built/lib
+          cp -L build/MacOS/Release/libonnxruntime.dylib ../ort-built/lib/
+          cp LICENSE ThirdPartyNotices.txt ../ort-built/
+
+      - name: Use source-built ONNX Runtime
+        if: matrix.ort_build
+        run: echo "ORT_DIR=ort-built" >> "$GITHUB_ENV"
+
       - name: Download ONNX Runtime ${{ env.ORT_VERSION }}
+        if: ${{ !matrix.ort_build }}
         run: |
           name="${{ matrix.ort_asset }}-${ORT_VERSION}"
           url="https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/${name}.${{ matrix.ort_ext }}"
@@ -99,7 +131,7 @@ jobs:
               cp -L "$ORT_DIR/lib/libonnxruntime.so" "$rt/libonnxruntime.so"
               chmod +x "$pkg/${{ matrix.exe }}"
               ;;
-            macos-arm64)
+            macos-arm64|macos-x64)
               cp -L "$ORT_DIR/lib/libonnxruntime.dylib" "$rt/libonnxruntime.dylib"
               chmod +x "$pkg/${{ matrix.exe }}"
               ;;
