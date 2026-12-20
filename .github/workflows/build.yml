@@ -1,0 +1,149 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # ONNX Runtime version bundled into the packages (matches the ort crate's api-26 feature).
+  ORT_VERSION: "1.26.0"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            platform: windows-x64
+            ort_asset: onnxruntime-win-x64
+            ort_ext: zip
+            exe: realswap-player.exe
+          - name: Linux x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux-x64
+            ort_asset: onnxruntime-linux-x64
+            ort_ext: tgz
+            exe: realswap-player
+          - name: macOS Apple Silicon
+            os: macos-latest
+            target: aarch64-apple-darwin
+            platform: macos-arm64
+            ort_asset: onnxruntime-osx-arm64
+            ort_ext: tgz
+            exe: realswap-player
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Download ONNX Runtime ${{ env.ORT_VERSION }}
+        run: |
+          name="${{ matrix.ort_asset }}-${ORT_VERSION}"
+          url="https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/${name}.${{ matrix.ort_ext }}"
+          echo "Fetching $url"
+          curl -fsSL --retry 3 -o "ort.${{ matrix.ort_ext }}" "$url"
+          if [ "${{ matrix.ort_ext }}" = "zip" ]; then
+            7z x -y ort.zip > /dev/null
+          else
+            tar -xzf ort.tgz
+          fi
+          echo "ORT_DIR=$name" >> "$GITHUB_ENV"
+
+      - name: Assemble package
+        run: |
+          pkg="realswap-player-${{ matrix.platform }}"
+          rt="$pkg/runtime/${{ matrix.platform }}"
+          mkdir -p "$rt" "$pkg/models"
+
+          cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" "$pkg/"
+          cp README.md LICENSE "$pkg/"
+          cp "$ORT_DIR/LICENSE" "$rt/ONNXRUNTIME-LICENSE"
+          [ -f "$ORT_DIR/ThirdPartyNotices.txt" ] && cp "$ORT_DIR/ThirdPartyNotices.txt" "$rt/"
+
+          case "${{ matrix.platform }}" in
+            windows-x64)
+              cp "$ORT_DIR"/lib/onnxruntime.dll "$rt/"
+              cp "$ORT_DIR"/lib/onnxruntime_providers_shared.dll "$rt/" 2>/dev/null || true
+              ;;
+            linux-x64)
+              cp -L "$ORT_DIR/lib/libonnxruntime.so" "$rt/libonnxruntime.so"
+              chmod +x "$pkg/${{ matrix.exe }}"
+              ;;
+            macos-arm64)
+              cp -L "$ORT_DIR/lib/libonnxruntime.dylib" "$rt/libonnxruntime.dylib"
+              chmod +x "$pkg/${{ matrix.exe }}"
+              ;;
+          esac
+
+          cat > "$pkg/models/PUT_MODELS_HERE.txt" <<'EOF'
+          Place the ONNX model files in this folder, for example:
+            scrfd_2.5g.onnx, arcface_w600k_r50.onnx, hyperswap_1a_256.onnx,
+            inswapper_128_fp16.onnx, bisenet_resnet_34.onnx, xseg_3.onnx, gfpgan_1.4.onnx
+          See README.md for details.
+          EOF
+
+          mkdir -p dist
+          if [ "${{ matrix.platform }}" = "windows-x64" ]; then
+            7z a -tzip "dist/$pkg.zip" "$pkg" > /dev/null
+          else
+            tar -czf "dist/$pkg.tar.gz" "$pkg"
+          fi
+          ls -la dist "$pkg" "$rt"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: realswap-player-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

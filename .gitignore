@@ -1,0 +1,42 @@
+# ── Build output ──────────────────────────────────────────────
+/target/
+/dist/
+**/*.rs.bk
+*.pdb
+
+# ── Python ────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+
+# ── Runtime data, models & user output (never commit) ────────
+/cache/
+/models/
+/runtime/
+/snapshots/
+*.onnx
+*.dll
+*.so
+*.dylib
+
+# ── Local tooling / investigation artifacts ──────────────────
+/capture/
+/checks/
+/inbox/
+/investigation.cany/
+/reference/
+/shots/
+/MECHANICS.md
+/mechanics.json
+/build-activity.log
+/craft.json
+/feed.json
+/usage.json
+
+# ── OS / editor ───────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
